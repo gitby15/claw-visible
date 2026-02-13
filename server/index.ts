@@ -1,86 +1,82 @@
-import http from 'http';
-import fs from 'fs';
-import path from 'path';
+import path from "path";
+import { startAgentWatcher } from "./agent";
+import type { ServerWebSocket } from "bun";
 
 const PORT = 3009;
-const UI_DIR = path.join(__dirname, '../ui');
+const UI_DIR = path.join(__dirname, "../ui");
 
-
+// 所有连接的 WebSocket 客户端
+const clients = new Set<ServerWebSocket<unknown>>();
 
 export function startServer() {
-    const server = http.createServer((req, res) => {
-        // 处理 /ui 路由 - 静态文件服务
-        if (req.url?.startsWith('/ui')) {
-            const filePath = path.join(UI_DIR, req.url.replace('/ui', '') || '/index.html');
+  // 启动 AgentWatcher，新 entry 通过 WebSocket 广播给前端
+  const stopWatcher = startAgentWatcher((agentName, sessionName, entries) => {
+    const message = JSON.stringify({ agentName, sessionName, entries });
+    for (const ws of clients) {
+      ws.send(message);
+    }
+  });
 
-            // 确保文件路径在 UI_DIR 内，防止路径遍历攻击
-            if (!filePath.startsWith(UI_DIR)) {
-                res.writeHead(403);
-                res.end('Forbidden');
-                return;
-            }
+  Bun.serve({
+    port: PORT,
+    routes: {
+      "/api/*": (req) => {
+        return Response.json({
+          path: new URL(req.url).pathname,
+          timestamp: new Date().toISOString(),
+        });
+      },
+    },
+    async fetch(req, server) {
+      const url = new URL(req.url);
 
-            // 如果是目录，默认返回 index.html
-            fs.stat(filePath, (err, stats) => {
-                let finalPath = filePath;
-                if (!err && stats.isDirectory()) {
-                    finalPath = path.join(filePath, 'index.html');
-                }
+      // WebSocket 升级
+      if (url.pathname === "/ws") {
+        if (server.upgrade(req)) return;
+        return new Response("WebSocket upgrade failed", { status: 500 });
+      }
 
-                fs.readFile(finalPath, (err, content) => {
-                    if (err) {
-                        res.writeHead(404);
-                        res.end('File not found');
-                    } else {
-                        // 根据文件扩展名设置 Content-Type
-                        const ext = path.extname(finalPath);
-                        let contentType = 'text/plain';
+      // /ui 静态文件
+      if (url.pathname.startsWith("/ui")) {
+        const filePath = path.join(UI_DIR, url.pathname.replace("/ui", "") || "/index.html");
 
-                        switch (ext) {
-                            case '.html':
-                                contentType = 'text/html';
-                                break;
-                            case '.js':
-                                contentType = 'application/javascript';
-                                break;
-                            case '.css':
-                                contentType = 'text/css';
-                                break;
-                            case '.json':
-                                contentType = 'application/json';
-                                break;
-                        }
-
-                        res.writeHead(200, {
-                            'Content-Type': contentType
-                        });
-                        res.end(content);
-                    }
-                });
-            });
+        if (!filePath.startsWith(UI_DIR)) {
+          return new Response("Forbidden", { status: 403 });
         }
-        // 处理 /api 路由
-        else if (req.url?.startsWith('/api')) {
-            res.writeHead(200, {
-                'Content-Type': 'application/json'
-            });
-            res.end(JSON.stringify({
-                message: 'API service',
-                path: req.url,
-                timestamp: new Date().toISOString()
-            }));
-        }
-        // 其他路由返回 404
-        else {
-            res.writeHead(404);
-            res.end('Not found');
-        }
-    });
 
-    server.listen(PORT, () => {
-        console.log(`Server running at http://localhost:${PORT}/`);
-        console.log(`UI available at http://localhost:${PORT}/ui`);
-        console.log(`API available at http://localhost:${PORT}/api/*`);
-    });
+        const file = Bun.file(filePath);
+        if (await file.exists()) return new Response(file);
 
+        const indexFile = Bun.file(path.join(filePath, "index.html"));
+        if (await indexFile.exists()) return new Response(indexFile);
+
+        return new Response("Not found", { status: 404 });
+      }
+
+      return new Response("Not found", { status: 404 });
+    },
+    websocket: {
+      open(ws) {
+        clients.add(ws);
+        console.log(`[WS] Client connected (${clients.size} total)`);
+      },
+      message(_ws, _message) {
+        // 前端暂时不需要发消息给服务端
+      },
+      close(ws) {
+        clients.delete(ws);
+        console.log(`[WS] Client disconnected (${clients.size} total)`);
+      },
+    },
+    development: {
+      hmr: true,
+      console: true,
+    },
+  });
+
+  console.log(`Server running at http://localhost:${PORT}/`);
+  console.log(`UI: http://localhost:${PORT}/ui`);
+  console.log(`WS: ws://localhost:${PORT}/ws`);
+
+  return stopWatcher;
 }

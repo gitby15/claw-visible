@@ -5,61 +5,39 @@ import { watchSessionLog } from "./session-log";
 import type { Agent } from "./agent";
 import type { SessionLogEntry } from "./session-log";
 
-// session key -> { file, stop }
-const sessionWatchers = new Map<string, { file: string; stop: () => void }>();
-const cleanups: (() => void)[] = [];
+export type EntryHandler = (agentName: string, sessionName: string, entries: SessionLogEntry[]) => void;
 
-function syncSessions(agent: Agent, metaPath: string) {
-  for (const session of parseSessionsMeta(metaPath)) {
-    if (!session.sessionFile) continue;
+export function startAgentWatcher(onEntries?: EntryHandler) {
+  // session key -> { file, stop }
+  const sessionWatchers = new Map<string, { file: string; stop: () => void }>();
+  const cleanups: (() => void)[] = [];
 
-    const existing = sessionWatchers.get(session.key);
-    if (existing?.file === session.sessionFile) continue;
+  function syncSessions(agent: Agent, metaPath: string) {
+    for (const session of parseSessionsMeta(metaPath)) {
+      if (!session.sessionFile) continue;
 
-    existing?.stop();
+      const existing = sessionWatchers.get(session.key);
+      if (existing?.file === session.sessionFile) continue;
 
-    const stop = watchSessionLog(session.sessionFile, (entries) => {
-      console.log(`\n[${agent.name}/${session.sessionName}] +${entries.length} new entries:`);
-      for (const entry of entries) logEntry(entry);
-    });
+      existing?.stop();
 
-    sessionWatchers.set(session.key, { file: session.sessionFile, stop });
-  }
-}
+      const stop = watchSessionLog(session.sessionFile, (entries) => {
+        onEntries?.(agent.name, session.sessionName, entries);
+      });
 
-function logEntry(entry: SessionLogEntry) {
-  switch (entry.type) {
-    case "message": {
-      const text = entry.message.content
-        .filter((b) => b.type === "text" && b.text)
-        .map((b) => b.text)
-        .join("\n");
-      if (text) console.log(`  [${entry.message.role}] ${text}`);
-      break;
+      sessionWatchers.set(session.key, { file: session.sessionFile, stop });
     }
-    case "session":
-      console.log(`  [session] id=${entry.id}`);
-      break;
-    case "model_change":
-      console.log(`  [model] ${entry.provider}/${entry.modelId}`);
-      break;
-    case "thinking_level_change":
-      console.log(`  [thinking] ${entry.thinkingLevel}`);
-      break;
-    case "custom":
-      console.log(`  [custom] ${entry.customType}`);
-      break;
   }
-}
 
-export function startAgentWatcher() {
   const agents = scanAgents();
   console.log(`[AgentWatcher] Found ${agents.length} agent(s)`);
 
   for (const agent of agents) {
     const metaPath = path.join(agent.path, "sessions", "sessions.json");
     syncSessions(agent, metaPath);
-    cleanups.push(watchSessionsMeta(agent, () => syncSessions(agent, metaPath)));
+    cleanups.push(
+      watchSessionsMeta(agent, () => syncSessions(agent, metaPath)),
+    );
   }
 
   console.log(`[AgentWatcher] Watching ${sessionWatchers.size} session(s).\n`);
@@ -73,4 +51,5 @@ export function startAgentWatcher() {
 
 export type { Agent } from "./agent";
 export type { SessionMeta, SessionOrigin } from "./session-meta";
-export type { SessionLogEntry } from "./session-log";
+export type { SessionLogEntry, LogNode, ContentBlock, TextBlock, ThinkingBlock, ToolCallBlock, ImageBlock, MessageEntry } from "./session-log";
+export { buildLogTree } from "./session-log";
