@@ -29,10 +29,40 @@
         .tag.skill { background: #e8eaf6; color: #283593; }
         .tag.tool { background: #e0f2f1; color: #00695c; }
         .sessions-list { margin-top: 8px; border-top: 1px solid #eee; padding-top: 8px; }
-        .session-row { display: flex; align-items: center; gap: 8px; padding: 4px 0; font-size: 13px; }
+        .session-row { display: flex; align-items: center; gap: 8px; padding: 6px 4px; font-size: 13px; cursor: pointer; border-radius: 4px; user-select: none; }
+        .session-row:hover { background: #f8f8f8; }
+        .session-row .toggle-arrow { font-size: 10px; color: #aaa; transition: transform 0.2s; width: 12px; }
+        .session-row.expanded .toggle-arrow { transform: rotate(90deg); }
         .session-name { font-weight: 500; min-width: 120px; }
         .session-detail { color: #888; font-size: 12px; }
         .token-info { font-size: 12px; color: #888; }
+
+        /* ---- Session log panel ---- */
+        .session-log { display: none; margin: 4px 0 8px 24px; max-height: 500px; overflow-y: auto; border-left: 2px solid #e0e0e0; padding-left: 12px; }
+        .session-log.open { display: block; }
+        .session-log-empty { font-size: 12px; color: #bbb; padding: 8px 0; font-style: italic; }
+
+        /* Log entries */
+        .log-entry { margin: 6px 0; padding: 6px 10px; border-radius: 6px; font-size: 13px; line-height: 1.5; }
+        .log-entry.role-user { background: #e3f2fd; border-left: 3px solid #1976d2; }
+        .log-entry.role-assistant { background: #f5f5f5; border-left: 3px solid #7b1fa2; }
+        .log-entry.role-toolResult { background: #e8f5e9; border-left: 3px solid #388e3c; }
+        .log-entry .role-label { font-size: 11px; font-weight: 600; text-transform: uppercase; margin-bottom: 4px; color: #999; }
+        .log-entry.role-user .role-label { color: #1565c0; }
+        .log-entry.role-assistant .role-label { color: #7b1fa2; }
+        .log-entry.role-toolResult .role-label { color: #2e7d32; }
+
+        /* Content blocks */
+        .text-block { white-space: pre-wrap; word-break: break-word; }
+        .thinking-block { margin: 4px 0; border-radius: 4px; }
+        .thinking-toggle { cursor: pointer; font-size: 12px; color: #9e9e9e; font-style: italic; user-select: none; }
+        .thinking-toggle:hover { color: #666; }
+        .thinking-content { display: none; white-space: pre-wrap; word-break: break-word; font-style: italic; color: #888; font-size: 12px; margin-top: 4px; padding: 6px 8px; background: #fafafa; border-radius: 4px; max-height: 300px; overflow-y: auto; }
+        .thinking-content.open { display: block; }
+        .toolcall-block { margin: 4px 0; padding: 6px 8px; background: #faf4ff; border-radius: 4px; border: 1px solid #e8daef; }
+        .toolcall-name { font-size: 12px; font-weight: 600; color: #7b1fa2; margin-bottom: 4px; }
+        .toolcall-args { font-family: "SF Mono", Monaco, Consolas, monospace; font-size: 11px; white-space: pre-wrap; word-break: break-word; color: #555; max-height: 200px; overflow-y: auto; }
+        .toolresult-content { font-family: "SF Mono", Monaco, Consolas, monospace; font-size: 11px; white-space: pre-wrap; word-break: break-word; color: #444; max-height: 300px; overflow-y: auto; }
     </style>
 </head>
 <body>
@@ -43,8 +73,16 @@
         const statusEl = document.getElementById("status");
         const agentsEl = document.getElementById("agents");
 
-        /** 缓存当前 agents 快照，用于 re-render */
+        /** 缓存当前 agents 快照 */
         let cachedAgents = [];
+
+        /** sessionKey -> MessageEntry[]，累积会话日志 */
+        const sessionLogs = new Map();
+
+        /** 记录哪些 session log 面板是展开的 */
+        const expandedSessions = new Set();
+
+        // ---- 工具函数 ----
 
         function formatTime(ts) {
             if (!ts) return "-";
@@ -59,9 +97,83 @@
             return String(n);
         }
 
+        function escapeHtml(str) {
+            return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+        }
+
         function stateBadge(state) {
             return `<span class="state-badge state-${state}">${state}</span>`;
         }
+
+        // ---- 日志渲染 ----
+
+        function renderContentBlock(block) {
+            switch (block.type) {
+                case "text":
+                    return `<div class="text-block">${escapeHtml(block.text)}</div>`;
+                case "thinking": {
+                    const id = "think-" + Math.random().toString(36).slice(2, 9);
+                    return `<div class="thinking-block">
+                        <div class="thinking-toggle" onclick="document.getElementById('${id}').classList.toggle('open'); this.textContent = this.textContent.startsWith('+ ') ? '- thinking (collapse)' : '+ thinking (expand)'">+ thinking (expand)</div>
+                        <div class="thinking-content" id="${id}">${escapeHtml(block.thinking)}</div>
+                    </div>`;
+                }
+                case "toolCall":
+                    return `<div class="toolcall-block">
+                        <div class="toolcall-name">${escapeHtml(block.name)}</div>
+                        <div class="toolcall-args">${escapeHtml(JSON.stringify(block.arguments, null, 2))}</div>
+                    </div>`;
+                case "image":
+                    return `<div class="text-block" style="color:#888">[image: ${escapeHtml(block.mimeType)}]</div>`;
+                default:
+                    return "";
+            }
+        }
+
+        function renderLogEntry(entry) {
+            const { role, content } = entry.message;
+            const blocks = (content || []).map(renderContentBlock).join("");
+            let roleLabel = role;
+            if (role === "toolResult") roleLabel = "tool result";
+            return `<div class="log-entry role-${role}">
+                <div class="role-label">${roleLabel}</div>
+                ${blocks || '<span style="color:#ccc">( empty )</span>'}
+            </div>`;
+        }
+
+        function renderSessionLog(sessionKey) {
+            const logEl = document.getElementById(`session-log-${sessionKey}`);
+            if (!logEl) return;
+            const entries = sessionLogs.get(sessionKey) || [];
+            if (entries.length === 0) {
+                logEl.innerHTML = '<div class="session-log-empty">No log entries yet (logs appear from live activity)</div>';
+                return;
+            }
+            logEl.innerHTML = entries.map(renderLogEntry).join("");
+            // 自动滚动到底部
+            logEl.scrollTop = logEl.scrollHeight;
+        }
+
+        // ---- 展开/收起 ----
+
+        function toggleSessionLog(sessionKey) {
+            const row = document.getElementById(`session-row-${sessionKey}`);
+            const logEl = document.getElementById(`session-log-${sessionKey}`);
+            if (!row || !logEl) return;
+
+            if (expandedSessions.has(sessionKey)) {
+                expandedSessions.delete(sessionKey);
+                row.classList.remove("expanded");
+                logEl.classList.remove("open");
+            } else {
+                expandedSessions.add(sessionKey);
+                row.classList.add("expanded");
+                logEl.classList.add("open");
+                renderSessionLog(sessionKey);
+            }
+        }
+
+        // ---- Agent 渲染 ----
 
         function renderAgents(agents) {
             cachedAgents = agents;
@@ -87,21 +199,33 @@
                         ${agent.tools.map(t => `<span class="tag tool">${t.name}</span>`).join("")}
                     </div>
                     <div class="sessions-list">
-                        ${agent.sessions.map(s => `
-                            <div class="session-row" id="session-row-${s.sessionKey}">
+                        ${agent.sessions.map(s => {
+                            const isExpanded = expandedSessions.has(s.sessionKey);
+                            return `
+                            <div class="session-row ${isExpanded ? "expanded" : ""}" id="session-row-${s.sessionKey}" onclick="toggleSessionLog('${s.sessionKey}')">
+                                <span class="toggle-arrow">&#9654;</span>
                                 <span class="session-name">${s.sessionName}</span>
                                 <span id="session-state-${s.sessionKey}">${stateBadge(s.state)}</span>
                                 <span class="session-detail">${s.origin?.label || "-"}</span>
                                 <span class="session-detail">${s.modelProvider}/${s.model}</span>
                                 <span class="session-detail token-info">in:${formatTokens(s.inputTokens)} out:${formatTokens(s.outputTokens)}</span>
                             </div>
-                        `).join("")}
+                            <div class="session-log ${isExpanded ? "open" : ""}" id="session-log-${s.sessionKey}">
+                                <div class="session-log-empty">No log entries yet (logs appear from live activity)</div>
+                            </div>`;
+                        }).join("")}
                     </div>
                 </div>
             `).join("");
+
+            // 恢复已展开 session 的日志内容
+            for (const key of expandedSessions) {
+                renderSessionLog(key);
+            }
         }
 
-        // 更新单个 session 的状态 + agent 整体状态
+        // ---- 状态更新 ----
+
         function updateState(data) {
             const { agentName, sessionName, sessionKey, sessionState, agentState } = data;
             const key = sessionKey || `agent:${agentName}:${sessionName}`;
@@ -121,13 +245,31 @@
             }
         }
 
-        // 初始化：获取当前 agents 快照
+        /** 将新 entries 追加到 sessionLogs 并更新日志面板 */
+        function appendEntries(sessionKey, entries) {
+            const msgEntries = entries.filter(e => e.type === "message");
+            if (msgEntries.length === 0) return;
+
+            if (!sessionLogs.has(sessionKey)) {
+                sessionLogs.set(sessionKey, []);
+            }
+            sessionLogs.get(sessionKey).push(...msgEntries);
+
+            // 如果该 session 日志面板是展开的，实时更新
+            if (expandedSessions.has(sessionKey)) {
+                renderSessionLog(sessionKey);
+            }
+        }
+
+        // ---- 初始化 ----
+
         fetch("/api/agents")
             .then(r => r.json())
             .then(renderAgents)
             .catch(() => { agentsEl.textContent = "Failed to load agents"; });
 
-        // WebSocket 实时更新
+        // ---- WebSocket ----
+
         function connect() {
             const ws = new WebSocket(`ws://${location.host}/ws`);
 
@@ -138,8 +280,12 @@
 
             ws.onmessage = (event) => {
                 const data = JSON.parse(event.data);
+                const key = data.sessionKey || `agent:${data.agentName}:${data.sessionName}`;
+
                 updateState(data);
-                console.log(`[${data.agentName}/${data.sessionName}] session=${data.sessionState} agent=${data.agentState} +${data.entries.length} entries`);
+                appendEntries(key, data.entries || []);
+
+                console.log(`[${data.agentName}/${data.sessionName}] session=${data.sessionState} agent=${data.agentState} +${(data.entries || []).length} entries`);
             };
 
             ws.onclose = () => {

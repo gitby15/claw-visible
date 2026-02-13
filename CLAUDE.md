@@ -1,111 +1,56 @@
 ---
-description: Use Bun instead of Node.js, npm, pnpm, or vite.
+description: claw-cartoon 项目规范与上下文
 globs: "*.ts, *.tsx, *.html, *.css, *.js, *.jsx, package.json"
-alwaysApply: false
+alwaysApply: true
 ---
 
-Default to using Bun instead of Node.js.
+# claw-cartoon
 
-- Use `bun <file>` instead of `node <file>` or `ts-node <file>`
-- Use `bun test` instead of `jest` or `vitest`
-- Use `bun build <file.html|file.ts|file.css>` instead of `webpack` or `esbuild`
-- Use `bun install` instead of `npm install` or `yarn install` or `pnpm install`
-- Use `bun run <script>` instead of `npm run <script>` or `yarn run <script>` or `pnpm run <script>`
-- Use `bunx <package> <command>` instead of `npx <package> <command>`
-- Bun automatically loads .env, so don't use dotenv.
+OpenClaw Agent 实时监控面板。监听 `~/.openclaw/agents/` 下的 agent 会话文件，解析日志，追踪状态，通过 WebSocket 向 Web 前端推送实时更新。
 
-## APIs
-
-- `Bun.serve()` supports WebSockets, HTTPS, and routes. Don't use `express`.
-- `bun:sqlite` for SQLite. Don't use `better-sqlite3`.
-- `Bun.redis` for Redis. Don't use `ioredis`.
-- `Bun.sql` for Postgres. Don't use `pg` or `postgres.js`.
-- `WebSocket` is built-in. Don't use `ws`.
-- Prefer `Bun.file` over `node:fs`'s readFile/writeFile
-- Bun.$`ls` instead of execa.
-
-## Testing
-
-Use `bun test` to run tests.
-
-```ts#index.test.ts
-import { test, expect } from "bun:test";
-
-test("hello world", () => {
-  expect(1).toBe(1);
-});
-```
-
-## Frontend
-
-Use HTML imports with `Bun.serve()`. Don't use `vite`. HTML imports fully support React, CSS, Tailwind.
-
-Server:
-
-```ts#index.ts
-import index from "./index.html"
-
-Bun.serve({
-  routes: {
-    "/": index,
-    "/api/users/:id": {
-      GET: (req) => {
-        return new Response(JSON.stringify({ id: req.params.id }));
-      },
-    },
-  },
-  // optional websocket support
-  websocket: {
-    open: (ws) => {
-      ws.send("Hello, world!");
-    },
-    message: (ws, message) => {
-      ws.send(message);
-    },
-    close: (ws) => {
-      // handle close
-    }
-  },
-  development: {
-    hmr: true,
-    console: true,
-  }
-})
-```
-
-HTML files can import .tsx, .jsx or .js files directly and Bun's bundler will transpile & bundle automatically. `<link>` tags can point to stylesheets and Bun's CSS bundler will bundle.
-
-```html#index.html
-<html>
-  <body>
-    <h1>Hello, world!</h1>
-    <script type="module" src="./frontend.tsx"></script>
-  </body>
-</html>
-```
-
-With the following `frontend.tsx`:
-
-```tsx#frontend.tsx
-import React from "react";
-import { createRoot } from "react-dom/client";
-
-// import .css files directly and it works
-import './index.css';
-
-const root = createRoot(document.body);
-
-export default function Frontend() {
-  return <h1>Hello, world!</h1>;
-}
-
-root.render(<Frontend />);
-```
-
-Then, run index.ts
+## 启动
 
 ```sh
 bun --hot ./index.ts
 ```
 
-For more information, read the Bun API docs in `node_modules/bun-types/docs/**.mdx`.
+- HTTP / WS 服务端口 3009
+- 前端入口 http://localhost:3009/ui
+- API: GET /api/agents（快照）、WS /ws（实时推送）
+
+## 项目结构
+
+```
+index.ts                        # 入口，调用 startServer()
+server/
+  index.ts                      # Bun.serve() — HTTP 路由 + WebSocket + 静态文件
+  agent/
+    agent.ts                    # Agent 接口、scanAgents()、watchSessionsMeta()
+    session-meta.ts             # SessionMeta 类型 + parseSessionsMeta()
+    session-log.ts              # SessionLogEntry 类型体系 + watchSessionLog() 增量读取 JSONL
+    agent-state.ts              # SessionState 状态机 + AgentStateTracker（含 finished→idle 定时器）
+    index.ts                    # 编排层：startAgentWatcher()、AgentSnapshot、AgentSessionInfo
+ui/
+  index.html                    # 前端（CSS + JS 内联），会话日志面板
+```
+
+## 数据来源
+
+OpenClaw 在 `~/.openclaw/agents/<name>/` 下存储数据：
+- `sessions/sessions.json` — 所有会话的元数据（origin、model、tokens、skills、tools 等）
+- `sessions/<uuid>.jsonl` — 会话日志，每行一个 JSON（SessionLogEntry）
+
+## Bun 规范
+
+- 使用 `Bun.serve()` 提供 HTTP + WebSocket，不用 express
+- 使用 `fs.watch` 监听文件变化（Bun 兼容 Node.js fs API）
+- 使用 `bun install` / `bun test` / `bun run`
+- 不使用 dotenv（Bun 自动加载 .env）
+- 前端目前是纯 HTML + 内联 JS/CSS，通过 Bun 静态文件服务
+
+## 代码风格
+
+- TypeScript strict，类型定义与实现分离
+- 使用 discriminated union 建模 SessionLogEntry 和 ContentBlock
+- 文件内按 `// === 类型 ===` / `// === 方法 ===` 分区
+- 中文注释
