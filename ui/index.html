@@ -8,9 +8,52 @@
 <body>
     <h1>Claw Cartoon</h1>
     <p id="status">Connecting...</p>
+    <div id="agents">Loading agents...</div>
     <script>
         const status = document.getElementById("status");
+        const agentsEl = document.getElementById("agents");
 
+        // 渲染 agents 状态
+        function renderAgents(agents) {
+            if (!agents.length) {
+                agentsEl.textContent = "No agents found";
+                return;
+            }
+            agentsEl.innerHTML = agents.map(agent =>
+                `<div style="margin-bottom:12px">
+                    <strong>${agent.name}</strong>
+                    <em id="agent-state-${agent.name}" style="margin-left:8px">[${agent.state}]</em>
+                    <div style="margin-left:16px">
+                        ${agent.sessions.map(s =>
+                            `<div id="session-state-${s.sessionKey}">
+                                ${s.sessionName}: <em>${s.state}</em>
+                            </div>`
+                        ).join("")}
+                    </div>
+                </div>`
+            ).join("");
+        }
+
+        // 更新单个 session 的状态 + agent 整体状态
+        function updateState(agentName, sessionName, sessionState, agentState) {
+            const sessionKey = `agent:${agentName}:${sessionName}`;
+            const sessionEl = document.getElementById(`session-state-${sessionKey}`);
+            if (sessionEl) {
+                sessionEl.innerHTML = `${sessionName}: <em>${sessionState}</em>`;
+            }
+            const agentEl = document.getElementById(`agent-state-${agentName}`);
+            if (agentEl) {
+                agentEl.textContent = `[${agentState}]`;
+            }
+        }
+
+        // 初始化：获取当前 agents 快照
+        fetch("/api/agents")
+            .then(r => r.json())
+            .then(renderAgents)
+            .catch(() => { agentsEl.textContent = "Failed to load agents"; });
+
+        // WebSocket 实时更新
         function connect() {
             const ws = new WebSocket(`ws://${location.host}/ws`);
 
@@ -21,7 +64,8 @@
 
             ws.onmessage = (event) => {
                 const data = JSON.parse(event.data);
-                console.log(`[${data.agentName}/${data.sessionName}] +${data.entries.length} entries`);
+                updateState(data.agentName, data.sessionName, data.sessionState, data.agentState);
+                console.log(`[${data.agentName}/${data.sessionName}] session=${data.sessionState} agent=${data.agentState} +${data.entries.length} entries`);
                 for (const entry of data.entries) {
                     console.log(entry);
                 }
@@ -29,7 +73,6 @@
 
             ws.onclose = () => {
                 status.textContent = "Disconnected, reconnecting...";
-                console.log("[WS] Disconnected, reconnecting in 2s...");
                 setTimeout(connect, 2000);
             };
 

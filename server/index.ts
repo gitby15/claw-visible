@@ -10,8 +10,8 @@ const clients = new Set<ServerWebSocket<unknown>>();
 
 export function startServer() {
   // 启动 AgentWatcher，新 entry 通过 WebSocket 广播给前端
-  const stopWatcher = startAgentWatcher((agentName, sessionName, entries) => {
-    const message = JSON.stringify({ agentName, sessionName, entries });
+  const watcher = startAgentWatcher((agentName, sessionName, entries, sessionState, agentState) => {
+    const message = JSON.stringify({ agentName, sessionName, entries, sessionState, agentState });
     for (const ws of clients) {
       ws.send(message);
     }
@@ -20,11 +20,8 @@ export function startServer() {
   Bun.serve({
     port: PORT,
     routes: {
-      "/api/*": (req) => {
-        return Response.json({
-          path: new URL(req.url).pathname,
-          timestamp: new Date().toISOString(),
-        });
+      "/api/agents": () => {
+        return Response.json(watcher.getSnapshot());
       },
     },
     async fetch(req, server) {
@@ -78,5 +75,5 @@ export function startServer() {
   console.log(`UI: http://localhost:${PORT}/ui`);
   console.log(`WS: ws://localhost:${PORT}/ws`);
 
-  return stopWatcher;
+  return watcher;
 }
