@@ -1,0 +1,21 @@
+{
+  "name": "claw-cartoon",
+  "version": "1.0.0",
+  "description": "Claw Cartoon Server - A simple HTTP server with UI and API endpoints",
+  "main": "server/index.ts",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "start": "bun run index.ts",
+    "dev": "bun run index.ts",
+    "build": "tsc",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "typescript": "^5"
+  },
+  "dependencies": {
+    "bun": "^1.0.0"
+  }
+}
