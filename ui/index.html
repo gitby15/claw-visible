@@ -4,46 +4,120 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Claw Cartoon</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; padding: 16px; background: #f5f5f5; color: #333; }
+        h1 { margin-bottom: 8px; }
+        #status { margin-bottom: 16px; color: #666; font-size: 14px; }
+        .agent-card { background: #fff; border-radius: 8px; padding: 16px; margin-bottom: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+        .agent-header { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+        .agent-name { font-size: 18px; font-weight: 600; }
+        .state-badge { font-size: 12px; padding: 2px 8px; border-radius: 10px; font-weight: 500; }
+        .state-waiting { background: #e8f5e9; color: #2e7d32; }
+        .state-busy { background: #fff3e0; color: #e65100; }
+        .state-idle { background: #e0e0e0; color: #616161; }
+        .state-thinking { background: #e3f2fd; color: #1565c0; }
+        .state-toolCalling { background: #f3e5f5; color: #7b1fa2; }
+        .state-waitingToolResult { background: #fff8e1; color: #f57f17; }
+        .state-finished { background: #e8f5e9; color: #388e3c; }
+        .state-error { background: #ffebee; color: #c62828; }
+        .agent-meta { font-size: 13px; color: #666; margin-bottom: 8px; display: flex; flex-wrap: wrap; gap: 12px; }
+        .agent-meta span { display: inline-flex; align-items: center; gap: 4px; }
+        .agent-meta .label { font-weight: 500; color: #999; }
+        .tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+        .tag { font-size: 11px; padding: 1px 6px; border-radius: 4px; background: #f0f0f0; color: #555; }
+        .tag.skill { background: #e8eaf6; color: #283593; }
+        .tag.tool { background: #e0f2f1; color: #00695c; }
+        .sessions-list { margin-top: 8px; border-top: 1px solid #eee; padding-top: 8px; }
+        .session-row { display: flex; align-items: center; gap: 8px; padding: 4px 0; font-size: 13px; }
+        .session-name { font-weight: 500; min-width: 120px; }
+        .session-detail { color: #888; font-size: 12px; }
+        .token-info { font-size: 12px; color: #888; }
+    </style>
 </head>
 <body>
     <h1>Claw Cartoon</h1>
     <p id="status">Connecting...</p>
     <div id="agents">Loading agents...</div>
     <script>
-        const status = document.getElementById("status");
+        const statusEl = document.getElementById("status");
         const agentsEl = document.getElementById("agents");
 
-        // 渲染 agents 状态
+        /** 缓存当前 agents 快照，用于 re-render */
+        let cachedAgents = [];
+
+        function formatTime(ts) {
+            if (!ts) return "-";
+            const d = new Date(ts);
+            const pad = n => String(n).padStart(2, "0");
+            return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+        }
+
+        function formatTokens(n) {
+            if (n >= 1_000_000) return (n / 1_000_000).toFixed(1) + "M";
+            if (n >= 1_000) return (n / 1_000).toFixed(1) + "K";
+            return String(n);
+        }
+
+        function stateBadge(state) {
+            return `<span class="state-badge state-${state}">${state}</span>`;
+        }
+
         function renderAgents(agents) {
+            cachedAgents = agents;
             if (!agents.length) {
                 agentsEl.textContent = "No agents found";
                 return;
             }
-            agentsEl.innerHTML = agents.map(agent =>
-                `<div style="margin-bottom:12px">
-                    <strong>${agent.name}</strong>
-                    <em id="agent-state-${agent.name}" style="margin-left:8px">[${agent.state}]</em>
-                    <div style="margin-left:16px">
-                        ${agent.sessions.map(s =>
-                            `<div id="session-state-${s.sessionKey}">
-                                ${s.sessionName}: <em>${s.state}</em>
-                            </div>`
-                        ).join("")}
+            agentsEl.innerHTML = agents.map(agent => `
+                <div class="agent-card" id="agent-card-${agent.name}">
+                    <div class="agent-header">
+                        <span class="agent-name">${agent.name}</span>
+                        <span id="agent-state-${agent.name}">${stateBadge(agent.state)}</span>
                     </div>
-                </div>`
-            ).join("");
+                    <div class="agent-meta">
+                        <span><span class="label">用户</span> ${agent.currentOrigin || "-"}</span>
+                        <span><span class="label">模型</span> ${agent.currentModelProvider}/${agent.currentModel}</span>
+                        <span><span class="label">会话数</span> ${agent.totalSessions}</span>
+                        <span><span class="label">最后活跃</span> ${formatTime(agent.lastActiveAt)}</span>
+                        <span class="token-info"><span class="label">Tokens</span> in:${formatTokens(agent.inputTokens)} out:${formatTokens(agent.outputTokens)} total:${formatTokens(agent.totalTokens)}</span>
+                    </div>
+                    <div class="tags">
+                        ${agent.skills.map(s => `<span class="tag skill" title="${s.description || ""}">${s.name}</span>`).join("")}
+                        ${agent.tools.map(t => `<span class="tag tool">${t.name}</span>`).join("")}
+                    </div>
+                    <div class="sessions-list">
+                        ${agent.sessions.map(s => `
+                            <div class="session-row" id="session-row-${s.sessionKey}">
+                                <span class="session-name">${s.sessionName}</span>
+                                <span id="session-state-${s.sessionKey}">${stateBadge(s.state)}</span>
+                                <span class="session-detail">${s.origin?.label || "-"}</span>
+                                <span class="session-detail">${s.modelProvider}/${s.model}</span>
+                                <span class="session-detail token-info">in:${formatTokens(s.inputTokens)} out:${formatTokens(s.outputTokens)}</span>
+                            </div>
+                        `).join("")}
+                    </div>
+                </div>
+            `).join("");
         }
 
         // 更新单个 session 的状态 + agent 整体状态
-        function updateState(agentName, sessionName, sessionState, agentState) {
-            const sessionKey = `agent:${agentName}:${sessionName}`;
-            const sessionEl = document.getElementById(`session-state-${sessionKey}`);
+        function updateState(data) {
+            const { agentName, sessionName, sessionKey, sessionState, agentState } = data;
+            const key = sessionKey || `agent:${agentName}:${sessionName}`;
+
+            const sessionEl = document.getElementById(`session-state-${key}`);
             if (sessionEl) {
-                sessionEl.innerHTML = `${sessionName}: <em>${sessionState}</em>`;
+                sessionEl.innerHTML = stateBadge(sessionState);
+            } else {
+                // 新 session，重新拉取快照并渲染
+                fetch("/api/agents").then(r => r.json()).then(renderAgents).catch(() => {});
+                return;
             }
+
             const agentEl = document.getElementById(`agent-state-${agentName}`);
             if (agentEl) {
-                agentEl.textContent = `[${agentState}]`;
+                agentEl.innerHTML = stateBadge(agentState);
             }
         }
 
@@ -58,21 +132,18 @@
             const ws = new WebSocket(`ws://${location.host}/ws`);
 
             ws.onopen = () => {
-                status.textContent = "Connected";
+                statusEl.textContent = "Connected";
                 console.log("[WS] Connected");
             };
 
             ws.onmessage = (event) => {
                 const data = JSON.parse(event.data);
-                updateState(data.agentName, data.sessionName, data.sessionState, data.agentState);
+                updateState(data);
                 console.log(`[${data.agentName}/${data.sessionName}] session=${data.sessionState} agent=${data.agentState} +${data.entries.length} entries`);
-                for (const entry of data.entries) {
-                    console.log(entry);
-                }
             };
 
             ws.onclose = () => {
-                status.textContent = "Disconnected, reconnecting...";
+                statusEl.textContent = "Disconnected, reconnecting...";
                 setTimeout(connect, 2000);
             };
 

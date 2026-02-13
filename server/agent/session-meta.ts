@@ -26,6 +26,14 @@ export interface SessionMeta {
   tools: { name: string }[];
   model: string;
   modelProvider: string;
+  /** 输入 token 数 */
+  inputTokens: number;
+  /** 输出 token 数 */
+  outputTokens: number;
+  /** 总 token 数 */
+  totalTokens: number;
+  /** 上下文窗口大小 */
+  contextTokens: number;
 }
 
 // ===================== 方法 =====================
@@ -64,6 +72,10 @@ export function parseSessionsMeta(filePath: string): SessionMeta[] {
       })),
       model: v.model ?? "",
       modelProvider: v.modelProvider ?? "",
+      inputTokens: v.inputTokens ?? 0,
+      outputTokens: v.outputTokens ?? 0,
+      totalTokens: v.totalTokens ?? 0,
+      contextTokens: v.contextTokens ?? 0,
     };
   });
 }

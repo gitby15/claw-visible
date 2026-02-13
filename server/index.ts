@@ -10,8 +10,8 @@ const clients = new Set<ServerWebSocket<unknown>>();
 
 export function startServer() {
   // 启动 AgentWatcher，新 entry 通过 WebSocket 广播给前端
-  const watcher = startAgentWatcher((agentName, sessionName, entries, sessionState, agentState) => {
-    const message = JSON.stringify({ agentName, sessionName, entries, sessionState, agentState });
+  const watcher = startAgentWatcher((agentName, sessionName, sessionKey, entries, sessionState, agentState) => {
+    const message = JSON.stringify({ agentName, sessionName, sessionKey, entries, sessionState, agentState });
     for (const ws of clients) {
       ws.send(message);
     }
