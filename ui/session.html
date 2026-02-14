@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Session Detail</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        html, body { height: 100%; overflow: hidden; }
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #1a1a2e; color: #e0e0e0; display: flex; flex-direction: column; }
+
+        /* ---- Header ---- */
+        .page-header { display: flex; align-items: center; gap: 10px; padding: 8px 20px; background: #16162a; border-bottom: 1px solid #2a2a4a; flex-shrink: 0; }
+        .back-btn { font-size: 13px; color: #7c8aff; cursor: pointer; text-decoration: none; padding: 4px 8px; border-radius: 4px; }
+        .back-btn:hover { background: rgba(124,138,255,0.1); }
+        .header-emoji { font-size: 22px; }
+        .header-title { font-size: 14px; font-weight: 600; flex: 1; color: #ccc; }
+        .state-badge { font-size: 10px; padding: 3px 10px; border-radius: 10px; font-weight: 600; letter-spacing: 0.3px; }
+        .state-idle { background: rgba(158,158,158,0.15); color: #9e9e9e; }
+        .state-finished { background: rgba(76,175,80,0.15); color: #66bb6a; }
+        .state-thinking { background: rgba(66,165,245,0.15); color: #42a5f5; }
+        .state-toolCalling { background: rgba(171,71,188,0.15); color: #ce93d8; }
+        .state-waitingToolResult { background: rgba(255,183,77,0.15); color: #ffb74d; }
+        .state-error { background: rgba(239,83,80,0.15); color: #ef5350; }
+
+        /* ---- Meta Bar ---- */
+        .meta-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 14px; padding: 5px 20px; background: #16162a; border-bottom: 1px solid #2a2a4a; font-size: 11px; flex-shrink: 0; }
+        .meta-item { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
+        .meta-item .meta-label { color: #555a7a; font-size: 10px; text-transform: uppercase; letter-spacing: 0.5px; }
+        .meta-item .meta-val { color: #aab; font-weight: 500; }
+        .meta-sep { width: 1px; height: 12px; background: #2a2a4a; }
+
+        /* ---- Collapsible tag group ---- */
+        .tag-group { position: relative; display: inline-flex; align-items: center; }
+        .tag-toggle { display: inline-flex; align-items: center; gap: 3px; cursor: pointer; padding: 2px 8px; border-radius: 4px; border: 1px solid #2a2a4a; background: transparent; font-size: 10px; color: #888; user-select: none; transition: all 0.15s; }
+        .tag-toggle:hover { background: rgba(255,255,255,0.04); border-color: #444; }
+        .tag-toggle .arrow { font-size: 8px; transition: transform 0.2s; }
+        .tag-toggle.open .arrow { transform: rotate(90deg); }
+        .tag-dropdown { display: none; position: absolute; top: 100%; left: 0; margin-top: 4px; padding: 8px; background: #222244; border: 1px solid #333366; border-radius: 8px; box-shadow: 0 8px 32px rgba(0,0,0,0.4); z-index: 20; max-width: 420px; min-width: 180px; }
+        .tag-dropdown.show { display: flex; flex-wrap: wrap; gap: 5px; }
+        .tag { font-size: 11px; padding: 3px 8px; border-radius: 4px; cursor: default; position: relative; font-weight: 500; }
+        .tag.skill { background: rgba(92,107,192,0.2); color: #9fa8da; }
+        .tag.tool { background: rgba(38,166,154,0.2); color: #80cbc4; }
+
+        /* ---- Tag tooltip ---- */
+        .tag-tip { display: none; position: absolute; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%); background: #111133; color: #ccc; font-size: 11px; font-weight: 400; padding: 8px 12px; border-radius: 8px; white-space: pre-wrap; max-width: 340px; line-height: 1.5; z-index: 30; box-shadow: 0 4px 20px rgba(0,0,0,0.5); border: 1px solid #333; pointer-events: none; }
+        .tag-tip::after { content: ""; position: absolute; top: 100%; left: 50%; transform: translateX(-50%); border: 5px solid transparent; border-top-color: #111133; }
+        .tag:hover .tag-tip { display: block; }
+
+        /* ---- Log section ---- */
+        .log-section { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+        .log-columns { flex: 1; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0; min-height: 0; }
+
+        /* ---- Columns ---- */
+        .log-column { display: flex; flex-direction: column; min-height: 0; }
+        .log-column:nth-child(1) { background: #141428; }
+        .log-column:nth-child(2) { background: #17172a; }
+        .log-column:nth-child(3) { background: #141428; }
+        .log-col-header { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; padding: 8px 14px; flex-shrink: 0; display: flex; align-items: center; gap: 8px; border-bottom: 2px solid transparent; }
+        .log-col-header .col-icon { font-size: 12px; }
+        .log-col-header .col-count { font-weight: 400; opacity: 0.4; font-size: 10px; }
+        .log-col-header.col-messages { color: #5c9eff; border-bottom-color: rgba(92,158,255,0.3); }
+        .log-col-header.col-thinking { color: #ffab40; border-bottom-color: rgba(255,171,64,0.3); }
+        .log-col-header.col-tooluse { color: #b388ff; border-bottom-color: rgba(179,136,255,0.3); }
+        .log-container { flex: 1; overflow-y: auto; padding: 8px 10px 20px; min-height: 0; }
+        .log-container::-webkit-scrollbar { width: 5px; }
+        .log-container::-webkit-scrollbar-track { background: transparent; }
+        .log-container::-webkit-scrollbar-thumb { background: #333; border-radius: 4px; }
+        .log-empty { font-size: 12px; color: #444; font-style: italic; padding: 32px 0; text-align: center; }
+
+        /* ---- Message entries (chat bubbles) ---- */
+        .msg-bubble { margin: 6px 0; padding: 10px 12px; border-radius: 12px; font-size: 13px; line-height: 1.7; position: relative; }
+        .msg-bubble .bubble-header { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
+        .msg-bubble .role-icon { width: 18px; height: 18px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 10px; flex-shrink: 0; }
+        .msg-bubble .role-name { font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; }
+        .msg-bubble .msg-idx { font-size: 9px; opacity: 0.3; }
+        .entry-time { font-size: 9px; opacity: 0.35; margin-left: auto; font-variant-numeric: tabular-nums; }
+        .msg-bubble .msg-body { color: #d0d0e0; }
+
+        /* User bubble */
+        .msg-bubble.user { background: linear-gradient(135deg, #1a2744 0%, #1e2d4f 100%); border: 1px solid #253a5e; }
+        .msg-bubble.user .role-icon { background: #2962ff; color: #fff; }
+        .msg-bubble.user .role-name { color: #5c9eff; }
+        .msg-bubble.user .msg-body { color: #b8c8e8; }
+
+        /* Assistant bubble */
+        .msg-bubble.assistant { background: linear-gradient(135deg, #1f1f38 0%, #22223e 100%); border: 1px solid #2e2e52; }
+        .msg-bubble.assistant .role-icon { background: #7c4dff; color: #fff; }
+        .msg-bubble.assistant .role-name { color: #b388ff; }
+
+        /* System info (collapsed) */
+        .sys-info { font-size: 11px; color: #556; background: rgba(255,255,255,0.03); border-radius: 6px; padding: 4px 8px; margin-bottom: 4px; cursor: pointer; user-select: none; display: flex; align-items: center; gap: 4px; }
+        .sys-info:hover { background: rgba(255,255,255,0.06); }
+        .sys-info .sys-arrow { font-size: 8px; transition: transform 0.2s; }
+        .sys-info.open .sys-arrow { transform: rotate(90deg); }
+        .sys-info-body { display: none; margin: 4px 0 6px; padding: 6px 8px; background: rgba(0,0,0,0.2); border-radius: 6px; font-family: "SF Mono", Monaco, Consolas, monospace; font-size: 11px; line-height: 1.5; color: #667; white-space: pre-wrap; word-break: break-word; max-height: 200px; overflow-y: auto; }
+        .sys-info.open + .sys-info-body { display: block; }
+
+        /* ---- Thinking entries ---- */
+        .think-entry { margin: 6px 0; padding: 10px 12px; background: rgba(255,171,64,0.06); border: 1px solid rgba(255,171,64,0.1); border-radius: 10px; }
+        .think-entry .think-header { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
+        .think-entry .think-icon { font-size: 12px; opacity: 0.6; }
+        .think-entry .think-idx { font-size: 9px; opacity: 0.3; }
+        .think-entry .think-text { white-space: pre-wrap; word-break: break-word; color: #b0a080; font-size: 12.5px; line-height: 1.7; }
+
+        /* ---- Tool entries ---- */
+        .tool-entry { margin: 6px 0; border-radius: 8px; overflow: hidden; border: 1px solid #2a2a4a; }
+        .tool-entry .tool-header { display: flex; align-items: center; gap: 6px; padding: 6px 10px; background: #1e1e3a; }
+        .tool-entry .tool-icon { font-size: 11px; opacity: 0.5; }
+        .tool-entry .tool-name { font-family: "SF Mono", Monaco, Consolas, monospace; font-size: 12px; font-weight: 600; color: #ce93d8; }
+        .tool-entry .tool-idx { font-size: 9px; opacity: 0.3; }
+        .tool-entry .tool-label { font-size: 9px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; color: #556; padding: 4px 10px 2px; }
+        .tool-entry .tool-code { font-family: "SF Mono", Monaco, Consolas, monospace; font-size: 11px; line-height: 1.55; white-space: pre-wrap; word-break: break-word; padding: 4px 10px 8px; max-height: 350px; overflow-y: auto; }
+        .tool-entry .tool-args { color: #8888aa; background: #161630; }
+        .tool-entry .tool-result { color: #80b080; background: #141428; border-top: 1px solid #2a2a4a; }
+        .tool-entry .tool-result .tool-code { color: #80aa80; }
+
+        /* Text block inside messages */
+        .text-block { white-space: pre-wrap; word-break: break-word; }
+
+        /* Loading */
+        .loading { text-align: center; padding: 40px; color: #556; font-size: 14px; }
+    </style>
+</head>
+<body>
+    <div class="page-header">
+        <a class="back-btn" href="/ui">&larr; Back</a>
+        <span class="header-emoji" id="hdr-emoji"></span>
+        <span class="header-title" id="hdr-title">Loading...</span>
+        <span class="state-badge" id="hdr-state"></span>
+    </div>
+    <div class="meta-bar" id="meta-bar"></div>
+    <div class="log-section" id="log-section">
+        <div class="loading">Loading session...</div>
+    </div>
+
+    <script type="module">
+        import { LogStore } from "./js/log-store.js";
+        import { createWs } from "./js/ws.js";
+        import { renderMetaBar, renderLogSection, renderAllLogs, updateStateBadge, startTimeTicker } from "./js/session-view.js";
+        import { stateBadge } from "./js/utils.js";
+
+        const sessionKey = new URLSearchParams(location.search).get("key");
+        if (!sessionKey) {
+            document.getElementById("log-section").innerHTML = '<div class="loading">No session key provided</div>';
+        }
+
+        const logStore = new LogStore();
+        let logEls = null;
+
+        logStore.onChange = () => {
+            if (logEls) renderAllLogs(logEls, logStore);
+        };
+
+        if (sessionKey) {
+            fetch(`/api/session?key=${encodeURIComponent(sessionKey)}`)
+                .then((r) => {
+                    if (!r.ok) throw new Error("Not found");
+                    return r.json();
+                })
+                .then((data) => {
+                    document.title = `${data.emoji} ${data.sessionName} - Claw Cartoon`;
+                    document.getElementById("hdr-emoji").textContent = data.emoji || data.agentEmoji;
+                    document.getElementById("hdr-title").textContent = `${data.agentName} / ${data.sessionName}`;
+                    document.getElementById("hdr-state").outerHTML = stateBadge(data.state);
+
+                    // 灌入服务端缓存的最近日志
+                    if (data.recentLogs?.length) {
+                        const msgEntries = data.recentLogs.filter((e) => e.type === "message");
+                        if (msgEntries.length) logStore.appendEntries(msgEntries);
+                    }
+
+                    renderMetaBar(document.getElementById("meta-bar"), data);
+                    logEls = renderLogSection(document.getElementById("log-section"));
+                    renderAllLogs(logEls, logStore);
+                })
+                .catch(() => {
+                    document.getElementById("log-section").innerHTML = '<div class="loading">Session not found</div>';
+                });
+        }
+
+        createWs({
+            onMessage: (data) => {
+                const key = data.sessionKey || `agent:${data.agentName}:${data.sessionName}`;
+                if (key !== sessionKey) return;
+                if (data.sessionState) updateStateBadge(data.sessionState);
+                const entries = (data.entries || []).filter((e) => e.type === "message");
+                if (entries.length > 0) logStore.appendEntries(entries);
+            },
+        });
+
+        // 自适应刷新时间标签：每秒检查，仅在文本变化时更新 DOM
+        startTimeTicker();
+
+        // Toggle system info
+        document.addEventListener("click", (e) => {
+            const sysInfo = e.target.closest(".sys-info");
+            if (sysInfo) sysInfo.classList.toggle("open");
+        });
+    </script>
+</body>
+</html>

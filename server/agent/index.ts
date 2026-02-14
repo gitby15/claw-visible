@@ -3,6 +3,7 @@ import { scanAgents, watchSessionsMeta } from "./agent";
 import { parseSessionsMeta } from "./session-meta";
 import { watchSessionLog } from "./session-log";
 import { AgentStateTracker } from "./agent-state";
+import { getAnimalEmoji } from "../animal-map";
 import type { Agent } from "./agent";
 import type { SessionMeta, SessionOrigin } from "./session-meta";
 import type { SessionLogEntry } from "./session-log";
@@ -22,6 +23,7 @@ export interface AgentSessionInfo {
   sessionName: string;
   sessionKey: string;
   state: SessionState;
+  emoji: string;
   origin: SessionOrigin;
   model: string;
   modelProvider: string;
@@ -55,16 +57,38 @@ export interface AgentSnapshot {
   skills: { name: string; description?: string }[];
   /** 所有 session 的 tools 并集 */
   tools: { name: string }[];
+  /** 动物 emoji */
+  emoji: string;
 }
 
 export interface AgentWatcher {
   getSnapshot(): AgentSnapshot[];
+  /** 获取某个 session 缓存的最近 N 条日志 */
+  getSessionLogs(sessionKey: string): SessionLogEntry[];
   stop(): void;
 }
+
+const LOG_CACHE_SIZE = 100;
 
 export function startAgentWatcher(onEntries?: EntryHandler): AgentWatcher {
   const sessionWatchers = new Map<string, { file: string; stop: () => void }>();
   const cleanups: (() => void)[] = [];
+
+  /** 每个 session 缓存最近 LOG_CACHE_SIZE 条日志（先进先出） */
+  const logCache = new Map<string, SessionLogEntry[]>();
+
+  function appendToCache(sessionKey: string, entries: SessionLogEntry[]) {
+    let buf = logCache.get(sessionKey);
+    if (!buf) {
+      buf = [];
+      logCache.set(sessionKey, buf);
+    }
+    buf.push(...entries);
+    // FIFO：超出上限时裁剪掉最旧的
+    if (buf.length > LOG_CACHE_SIZE) {
+      buf.splice(0, buf.length - LOG_CACHE_SIZE);
+    }
+  }
 
   // finished -> idle 定时器触发时，广播空 entries 通知前端状态变更
   const tracker = new AgentStateTracker((sessionKey, sessionState, agentName, agentState) => {
@@ -90,6 +114,7 @@ export function startAgentWatcher(onEntries?: EntryHandler): AgentWatcher {
       existing?.stop();
 
       const stop = watchSessionLog(session.sessionFile, (entries) => {
+        appendToCache(session.key, entries);
         tracker.process(session.key, entries);
         onEntries?.(
           agent.name,
@@ -111,6 +136,7 @@ export function startAgentWatcher(onEntries?: EntryHandler): AgentWatcher {
       sessionName: meta.sessionName,
       sessionKey: meta.key,
       state: tracker.getSessionState(meta.key),
+      emoji: getAnimalEmoji(meta.agentName),
       origin: meta.origin,
       model: meta.model,
       modelProvider: meta.modelProvider,
@@ -155,6 +181,7 @@ export function startAgentWatcher(onEntries?: EntryHandler): AgentWatcher {
       currentModelProvider: latest?.modelProvider ?? "",
       skills: Array.from(skillMap.values()),
       tools: Array.from(toolSet).map((name) => ({ name })),
+      emoji: getAnimalEmoji(agent.name),
     };
   }
 
@@ -175,10 +202,14 @@ export function startAgentWatcher(onEntries?: EntryHandler): AgentWatcher {
     getSnapshot() {
       return agents.map(buildAgentSnapshot);
     },
+    getSessionLogs(sessionKey: string): SessionLogEntry[] {
+      return logCache.get(sessionKey) ?? [];
+    },
     stop() {
       cleanups.forEach((fn) => fn());
       sessionWatchers.forEach((s) => s.stop());
       sessionWatchers.clear();
+      logCache.clear();
       tracker.clear();
     },
   };

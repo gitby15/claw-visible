@@ -27,6 +27,26 @@ export function startServer() {
     async fetch(req, server) {
       const url = new URL(req.url);
 
+      // Session detail API
+      if (url.pathname === "/api/session") {
+        const key = url.searchParams.get("key");
+        if (!key) return Response.json({ error: "missing key" }, { status: 400 });
+
+        for (const agent of watcher.getSnapshot()) {
+          const session = agent.sessions.find((s) => s.sessionKey === key);
+          if (session) {
+            return Response.json({
+              ...session,
+              agentEmoji: agent.emoji,
+              agentSkills: agent.skills,
+              agentTools: agent.tools,
+              recentLogs: watcher.getSessionLogs(key),
+            });
+          }
+        }
+        return Response.json({ error: "session not found" }, { status: 404 });
+      }
+
       // WebSocket 升级
       if (url.pathname === "/ws") {
         if (server.upgrade(req)) return;
@@ -34,18 +54,39 @@ export function startServer() {
       }
 
       // /ui 静态文件
-      if (url.pathname.startsWith("/ui")) {
+      if (url.pathname === "/ui") {
+        return Response.redirect(url.origin + "/ui/", 301);
+      }
+      if (url.pathname.startsWith("/ui/")) {
         const filePath = path.join(UI_DIR, url.pathname.replace("/ui", "") || "/index.html");
 
         if (!filePath.startsWith(UI_DIR)) {
           return new Response("Forbidden", { status: 403 });
         }
 
-        const file = Bun.file(filePath);
-        if (await file.exists()) return new Response(file);
+        const serveFile = async (fp: string) => {
+          const f = Bun.file(fp);
+          if (!(await f.exists())) return null;
+          const ext = fp.split(".").pop()?.toLowerCase() ?? "";
+          const mime: Record<string, string> = {
+            html: "text/html; charset=utf-8",
+            js: "text/javascript; charset=utf-8",
+            css: "text/css; charset=utf-8",
+            json: "application/json",
+            png: "image/png",
+            jpg: "image/jpeg",
+            svg: "image/svg+xml",
+          };
+          return new Response(f, {
+            headers: { "Content-Type": mime[ext] || "application/octet-stream" },
+          });
+        };
 
-        const indexFile = Bun.file(path.join(filePath, "index.html"));
-        if (await indexFile.exists()) return new Response(indexFile);
+        const resp = await serveFile(filePath);
+        if (resp) return resp;
+
+        const resp2 = await serveFile(path.join(filePath, "index.html"));
+        if (resp2) return resp2;
 
         return new Response("Not found", { status: 404 });
       }

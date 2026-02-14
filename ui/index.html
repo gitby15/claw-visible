@@ -6,297 +6,141 @@
     <title>Claw Cartoon</title>
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
-        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; padding: 16px; background: #f5f5f5; color: #333; }
-        h1 { margin-bottom: 8px; }
-        #status { margin-bottom: 16px; color: #666; font-size: 14px; }
-        .agent-card { background: #fff; border-radius: 8px; padding: 16px; margin-bottom: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
-        .agent-header { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
-        .agent-name { font-size: 18px; font-weight: 600; }
-        .state-badge { font-size: 12px; padding: 2px 8px; border-radius: 10px; font-weight: 500; }
-        .state-waiting { background: #e8f5e9; color: #2e7d32; }
-        .state-busy { background: #fff3e0; color: #e65100; }
-        .state-idle { background: #e0e0e0; color: #616161; }
-        .state-thinking { background: #e3f2fd; color: #1565c0; }
-        .state-toolCalling { background: #f3e5f5; color: #7b1fa2; }
-        .state-waitingToolResult { background: #fff8e1; color: #f57f17; }
-        .state-finished { background: #e8f5e9; color: #388e3c; }
-        .state-error { background: #ffebee; color: #c62828; }
-        .agent-meta { font-size: 13px; color: #666; margin-bottom: 8px; display: flex; flex-wrap: wrap; gap: 12px; }
-        .agent-meta span { display: inline-flex; align-items: center; gap: 4px; }
-        .agent-meta .label { font-weight: 500; color: #999; }
-        .tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
-        .tag { font-size: 11px; padding: 1px 6px; border-radius: 4px; background: #f0f0f0; color: #555; }
-        .tag.skill { background: #e8eaf6; color: #283593; }
-        .tag.tool { background: #e0f2f1; color: #00695c; }
-        .sessions-list { margin-top: 8px; border-top: 1px solid #eee; padding-top: 8px; }
-        .session-row { display: flex; align-items: center; gap: 8px; padding: 6px 4px; font-size: 13px; cursor: pointer; border-radius: 4px; user-select: none; }
-        .session-row:hover { background: #f8f8f8; }
-        .session-row .toggle-arrow { font-size: 10px; color: #aaa; transition: transform 0.2s; width: 12px; }
-        .session-row.expanded .toggle-arrow { transform: rotate(90deg); }
-        .session-name { font-weight: 500; min-width: 120px; }
-        .session-detail { color: #888; font-size: 12px; }
-        .token-info { font-size: 12px; color: #888; }
+        html, body { height: 100%; overflow: hidden; }
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f0ebe3; color: #444; display: flex; flex-direction: column; }
 
-        /* ---- Session log panel ---- */
-        .session-log { display: none; margin: 4px 0 8px 24px; max-height: 500px; overflow-y: auto; border-left: 2px solid #e0e0e0; padding-left: 12px; }
-        .session-log.open { display: block; }
-        .session-log-empty { font-size: 12px; color: #bbb; padding: 8px 0; font-style: italic; }
+        /* ---- Header ---- */
+        .header { display: flex; align-items: center; padding: 10px 24px; background: rgba(255,255,255,0.85); backdrop-filter: blur(10px); border-bottom: 1px solid rgba(0,0,0,0.06); flex-shrink: 0; gap: 16px; }
+        .header h1 { font-size: 16px; font-weight: 700; color: #5d4e37; letter-spacing: -0.3px; }
+        .header h1 .paw { font-size: 18px; }
+        .agent-count { font-size: 11px; color: #aaa; background: #f0ebe3; padding: 2px 8px; border-radius: 8px; }
+        .status { font-size: 11px; color: #bbb; margin-left: auto; display: flex; align-items: center; gap: 5px; }
+        .status .dot { width: 6px; height: 6px; border-radius: 50%; background: #ccc; }
+        .status.connected .dot { background: #81c784; }
+        .status.connected { color: #81c784; }
 
-        /* Log entries */
-        .log-entry { margin: 6px 0; padding: 6px 10px; border-radius: 6px; font-size: 13px; line-height: 1.5; }
-        .log-entry.role-user { background: #e3f2fd; border-left: 3px solid #1976d2; }
-        .log-entry.role-assistant { background: #f5f5f5; border-left: 3px solid #7b1fa2; }
-        .log-entry.role-toolResult { background: #e8f5e9; border-left: 3px solid #388e3c; }
-        .log-entry .role-label { font-size: 11px; font-weight: 600; text-transform: uppercase; margin-bottom: 4px; color: #999; }
-        .log-entry.role-user .role-label { color: #1565c0; }
-        .log-entry.role-assistant .role-label { color: #7b1fa2; }
-        .log-entry.role-toolResult .role-label { color: #2e7d32; }
+        /* ---- Scene ---- */
+        .scene { flex: 1; overflow-y: auto; padding: 32px; display: flex; flex-wrap: wrap; gap: 24px; align-content: flex-start; justify-content: center; position: relative; }
 
-        /* Content blocks */
-        .text-block { white-space: pre-wrap; word-break: break-word; }
-        .thinking-block { margin: 4px 0; border-radius: 4px; }
-        .thinking-toggle { cursor: pointer; font-size: 12px; color: #9e9e9e; font-style: italic; user-select: none; }
-        .thinking-toggle:hover { color: #666; }
-        .thinking-content { display: none; white-space: pre-wrap; word-break: break-word; font-style: italic; color: #888; font-size: 12px; margin-top: 4px; padding: 6px 8px; background: #fafafa; border-radius: 4px; max-height: 300px; overflow-y: auto; }
-        .thinking-content.open { display: block; }
-        .toolcall-block { margin: 4px 0; padding: 6px 8px; background: #faf4ff; border-radius: 4px; border: 1px solid #e8daef; }
-        .toolcall-name { font-size: 12px; font-weight: 600; color: #7b1fa2; margin-bottom: 4px; }
-        .toolcall-args { font-family: "SF Mono", Monaco, Consolas, monospace; font-size: 11px; white-space: pre-wrap; word-break: break-word; color: #555; max-height: 200px; overflow-y: auto; }
-        .toolresult-content { font-family: "SF Mono", Monaco, Consolas, monospace; font-size: 11px; white-space: pre-wrap; word-break: break-word; color: #444; max-height: 300px; overflow-y: auto; }
+        /* Grass dots background */
+        .scene::before { content: ""; position: fixed; inset: 0; background:
+            radial-gradient(circle at 20% 30%, rgba(165,214,167,0.2) 0%, transparent 50%),
+            radial-gradient(circle at 80% 70%, rgba(179,229,252,0.15) 0%, transparent 50%),
+            radial-gradient(circle at 50% 50%, rgba(255,224,178,0.1) 0%, transparent 60%);
+            pointer-events: none; z-index: 0; }
+
+        /* ---- Agent Card ---- */
+        .agent-card { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; padding: 20px 16px 14px; border-radius: 20px; background: rgba(255,255,255,0.7); backdrop-filter: blur(8px); border: 1px solid rgba(255,255,255,0.8); box-shadow: 0 2px 12px rgba(0,0,0,0.04); min-width: 120px; cursor: default; transition: transform 0.25s ease, box-shadow 0.25s ease; }
+        .agent-card:hover { transform: translateY(-4px); box-shadow: 0 8px 28px rgba(0,0,0,0.08); }
+
+        /* Emoji */
+        .agent-emoji { font-size: 52px; line-height: 1; position: relative; }
+
+        /* Name */
+        .agent-name { font-size: 13px; font-weight: 600; color: #5d4e37; margin-top: 6px; max-width: 100px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+        /* State pill */
+        .agent-state { display: flex; align-items: center; gap: 4px; font-size: 10px; font-weight: 600; margin-top: 4px; padding: 2px 10px; border-radius: 10px; letter-spacing: 0.3px; text-transform: uppercase; }
+        .agent-state.s-waiting { background: rgba(165,214,167,0.25); color: #66bb6a; }
+        .agent-state.s-busy { background: rgba(255,183,77,0.25); color: #ffa726; }
+
+        /* Session count badge */
+        .session-count { font-size: 9px; color: #bbb; margin-top: 2px; }
+
+        /* ---- Sleeping animation (waiting) ---- */
+        .agent-card.waiting .agent-emoji { animation: sleep-bob 3s ease-in-out infinite; }
+        @keyframes sleep-bob {
+            0%, 100% { transform: translateY(0) rotate(0deg); }
+            50% { transform: translateY(2px) rotate(-2deg); }
+        }
+        .agent-card.waiting .zzz { position: absolute; top: -4px; right: -12px; font-size: 14px; opacity: 0; animation: zzz-float 3s ease-in-out infinite; }
+        @keyframes zzz-float {
+            0% { opacity: 0; transform: translate(0, 0) scale(0.6); }
+            20% { opacity: 0.7; }
+            60% { opacity: 0.5; transform: translate(8px, -16px) scale(1); }
+            100% { opacity: 0; transform: translate(14px, -28px) scale(0.8); }
+        }
+        .agent-card.waiting .zzz:nth-child(2) { animation-delay: 1s; right: -8px; font-size: 11px; }
+        .agent-card.waiting .zzz:nth-child(3) { animation-delay: 2s; right: -16px; font-size: 9px; }
+
+        /* ---- Busy animation ---- */
+        .agent-card.busy .agent-emoji { animation: busy-bounce 0.6s ease-in-out infinite; }
+        @keyframes busy-bounce {
+            0%, 100% { transform: translateY(0) scale(1); }
+            50% { transform: translateY(-6px) scale(1.05); }
+        }
+        .agent-card.busy .sparkle { position: absolute; font-size: 10px; opacity: 0; pointer-events: none; }
+        .agent-card.busy .sparkle:nth-child(1) { top: -8px; left: -4px; animation: sparkle-pop 1.2s ease-in-out infinite; }
+        .agent-card.busy .sparkle:nth-child(2) { top: 2px; right: -10px; animation: sparkle-pop 1.2s ease-in-out 0.4s infinite; }
+        .agent-card.busy .sparkle:nth-child(3) { bottom: 20px; left: -8px; animation: sparkle-pop 1.2s ease-in-out 0.8s infinite; }
+        @keyframes sparkle-pop {
+            0%, 100% { opacity: 0; transform: scale(0.5); }
+            50% { opacity: 1; transform: scale(1.2); }
+        }
+
+        /* ---- Session popover ---- */
+        .session-popover { position: absolute; top: 100%; left: 50%; transform: translateX(-50%) translateY(4px); opacity: 0; pointer-events: none; transition: opacity 0.2s, transform 0.2s; z-index: 100; min-width: 200px; max-width: 280px; padding-top: 10px; }
+        .session-popover-inner { background: #fff; border-radius: 14px; box-shadow: 0 8px 32px rgba(0,0,0,0.12); border: 1px solid rgba(0,0,0,0.06); overflow: hidden; position: relative; }
+        .agent-card:hover .session-popover { opacity: 1; transform: translateX(-50%) translateY(0); pointer-events: auto; }
+        .session-popover-inner::before { content: ""; position: absolute; top: -6px; left: 50%; transform: translateX(-50%) rotate(45deg); width: 12px; height: 12px; background: #fff; border-left: 1px solid rgba(0,0,0,0.06); border-top: 1px solid rgba(0,0,0,0.06); }
+        .popover-title { font-size: 11px; font-weight: 600; color: #aaa; text-transform: uppercase; letter-spacing: 0.5px; padding: 10px 14px 6px; }
+        .popover-list { padding: 0 6px 6px; }
+        .popover-item { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 8px; cursor: pointer; transition: background 0.15s; text-decoration: none; color: inherit; }
+        .popover-item:hover { background: #f5f0ea; }
+        .popover-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+        .popover-dot.st-idle { background: #bbb; }
+        .popover-dot.st-finished { background: #81c784; }
+        .popover-dot.st-thinking { background: #64b5f6; }
+        .popover-dot.st-toolCalling { background: #ce93d8; }
+        .popover-dot.st-waitingToolResult { background: #ffb74d; }
+        .popover-dot.st-error { background: #ef5350; }
+        .popover-name { font-size: 12px; color: #555; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .popover-state { font-size: 10px; color: #aaa; white-space: nowrap; }
+
+        /* ---- Empty ---- */
+        .scene-empty { text-align: center; color: #bbb; font-size: 14px; padding: 60px 20px; z-index: 1; }
+        .scene-empty .empty-emoji { font-size: 48px; margin-bottom: 12px; }
     </style>
 </head>
 <body>
-    <h1>Claw Cartoon</h1>
-    <p id="status">Connecting...</p>
-    <div id="agents">Loading agents...</div>
-    <script>
+    <div class="header">
+        <h1><span class="paw">🐾</span> Claw Cartoon</h1>
+        <span class="agent-count" id="agent-count"></span>
+        <div class="status" id="status"><span class="dot"></span> connecting</div>
+    </div>
+    <div class="scene" id="scene"></div>
+
+    <script type="module">
+        import { AgentStore } from "./js/agent-store.js";
+        import { createWs } from "./js/ws.js";
+        import { renderScene } from "./js/scene-view.js";
+
+        const sceneEl = document.getElementById("scene");
         const statusEl = document.getElementById("status");
-        const agentsEl = document.getElementById("agents");
+        const countEl = document.getElementById("agent-count");
 
-        /** 缓存当前 agents 快照 */
-        let cachedAgents = [];
+        const store = new AgentStore();
 
-        /** sessionKey -> MessageEntry[]，累积会话日志 */
-        const sessionLogs = new Map();
+        store.onAgentsChange = (agents) => {
+            countEl.textContent = agents.length ? `${agents.length} agent${agents.length > 1 ? "s" : ""}` : "";
+            renderScene(sceneEl, agents);
+        };
 
-        /** 记录哪些 session log 面板是展开的 */
-        const expandedSessions = new Set();
+        store.fetchAgents().catch(() => {
+            sceneEl.innerHTML = '<div class="scene-empty"><div class="empty-emoji">🌙</div>No agents found</div>';
+        });
 
-        // ---- 工具函数 ----
-
-        function formatTime(ts) {
-            if (!ts) return "-";
-            const d = new Date(ts);
-            const pad = n => String(n).padStart(2, "0");
-            return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
-        }
-
-        function formatTokens(n) {
-            if (n >= 1_000_000) return (n / 1_000_000).toFixed(1) + "M";
-            if (n >= 1_000) return (n / 1_000).toFixed(1) + "K";
-            return String(n);
-        }
-
-        function escapeHtml(str) {
-            return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-        }
-
-        function stateBadge(state) {
-            return `<span class="state-badge state-${state}">${state}</span>`;
-        }
-
-        // ---- 日志渲染 ----
-
-        function renderContentBlock(block) {
-            switch (block.type) {
-                case "text":
-                    return `<div class="text-block">${escapeHtml(block.text)}</div>`;
-                case "thinking": {
-                    const id = "think-" + Math.random().toString(36).slice(2, 9);
-                    return `<div class="thinking-block">
-                        <div class="thinking-toggle" onclick="document.getElementById('${id}').classList.toggle('open'); this.textContent = this.textContent.startsWith('+ ') ? '- thinking (collapse)' : '+ thinking (expand)'">+ thinking (expand)</div>
-                        <div class="thinking-content" id="${id}">${escapeHtml(block.thinking)}</div>
-                    </div>`;
-                }
-                case "toolCall":
-                    return `<div class="toolcall-block">
-                        <div class="toolcall-name">${escapeHtml(block.name)}</div>
-                        <div class="toolcall-args">${escapeHtml(JSON.stringify(block.arguments, null, 2))}</div>
-                    </div>`;
-                case "image":
-                    return `<div class="text-block" style="color:#888">[image: ${escapeHtml(block.mimeType)}]</div>`;
-                default:
-                    return "";
-            }
-        }
-
-        function renderLogEntry(entry) {
-            const { role, content } = entry.message;
-            const blocks = (content || []).map(renderContentBlock).join("");
-            let roleLabel = role;
-            if (role === "toolResult") roleLabel = "tool result";
-            return `<div class="log-entry role-${role}">
-                <div class="role-label">${roleLabel}</div>
-                ${blocks || '<span style="color:#ccc">( empty )</span>'}
-            </div>`;
-        }
-
-        function renderSessionLog(sessionKey) {
-            const logEl = document.getElementById(`session-log-${sessionKey}`);
-            if (!logEl) return;
-            const entries = sessionLogs.get(sessionKey) || [];
-            if (entries.length === 0) {
-                logEl.innerHTML = '<div class="session-log-empty">No log entries yet (logs appear from live activity)</div>';
-                return;
-            }
-            logEl.innerHTML = entries.map(renderLogEntry).join("");
-            // 自动滚动到底部
-            logEl.scrollTop = logEl.scrollHeight;
-        }
-
-        // ---- 展开/收起 ----
-
-        function toggleSessionLog(sessionKey) {
-            const row = document.getElementById(`session-row-${sessionKey}`);
-            const logEl = document.getElementById(`session-log-${sessionKey}`);
-            if (!row || !logEl) return;
-
-            if (expandedSessions.has(sessionKey)) {
-                expandedSessions.delete(sessionKey);
-                row.classList.remove("expanded");
-                logEl.classList.remove("open");
-            } else {
-                expandedSessions.add(sessionKey);
-                row.classList.add("expanded");
-                logEl.classList.add("open");
-                renderSessionLog(sessionKey);
-            }
-        }
-
-        // ---- Agent 渲染 ----
-
-        function renderAgents(agents) {
-            cachedAgents = agents;
-            if (!agents.length) {
-                agentsEl.textContent = "No agents found";
-                return;
-            }
-            agentsEl.innerHTML = agents.map(agent => `
-                <div class="agent-card" id="agent-card-${agent.name}">
-                    <div class="agent-header">
-                        <span class="agent-name">${agent.name}</span>
-                        <span id="agent-state-${agent.name}">${stateBadge(agent.state)}</span>
-                    </div>
-                    <div class="agent-meta">
-                        <span><span class="label">用户</span> ${agent.currentOrigin || "-"}</span>
-                        <span><span class="label">模型</span> ${agent.currentModelProvider}/${agent.currentModel}</span>
-                        <span><span class="label">会话数</span> ${agent.totalSessions}</span>
-                        <span><span class="label">最后活跃</span> ${formatTime(agent.lastActiveAt)}</span>
-                        <span class="token-info"><span class="label">Tokens</span> in:${formatTokens(agent.inputTokens)} out:${formatTokens(agent.outputTokens)} total:${formatTokens(agent.totalTokens)}</span>
-                    </div>
-                    <div class="tags">
-                        ${agent.skills.map(s => `<span class="tag skill" title="${s.description || ""}">${s.name}</span>`).join("")}
-                        ${agent.tools.map(t => `<span class="tag tool">${t.name}</span>`).join("")}
-                    </div>
-                    <div class="sessions-list">
-                        ${agent.sessions.map(s => {
-                            const isExpanded = expandedSessions.has(s.sessionKey);
-                            return `
-                            <div class="session-row ${isExpanded ? "expanded" : ""}" id="session-row-${s.sessionKey}" onclick="toggleSessionLog('${s.sessionKey}')">
-                                <span class="toggle-arrow">&#9654;</span>
-                                <span class="session-name">${s.sessionName}</span>
-                                <span id="session-state-${s.sessionKey}">${stateBadge(s.state)}</span>
-                                <span class="session-detail">${s.origin?.label || "-"}</span>
-                                <span class="session-detail">${s.modelProvider}/${s.model}</span>
-                                <span class="session-detail token-info">in:${formatTokens(s.inputTokens)} out:${formatTokens(s.outputTokens)}</span>
-                            </div>
-                            <div class="session-log ${isExpanded ? "open" : ""}" id="session-log-${s.sessionKey}">
-                                <div class="session-log-empty">No log entries yet (logs appear from live activity)</div>
-                            </div>`;
-                        }).join("")}
-                    </div>
-                </div>
-            `).join("");
-
-            // 恢复已展开 session 的日志内容
-            for (const key of expandedSessions) {
-                renderSessionLog(key);
-            }
-        }
-
-        // ---- 状态更新 ----
-
-        function updateState(data) {
-            const { agentName, sessionName, sessionKey, sessionState, agentState } = data;
-            const key = sessionKey || `agent:${agentName}:${sessionName}`;
-
-            const sessionEl = document.getElementById(`session-state-${key}`);
-            if (sessionEl) {
-                sessionEl.innerHTML = stateBadge(sessionState);
-            } else {
-                // 新 session，重新拉取快照并渲染
-                fetch("/api/agents").then(r => r.json()).then(renderAgents).catch(() => {});
-                return;
-            }
-
-            const agentEl = document.getElementById(`agent-state-${agentName}`);
-            if (agentEl) {
-                agentEl.innerHTML = stateBadge(agentState);
-            }
-        }
-
-        /** 将新 entries 追加到 sessionLogs 并更新日志面板 */
-        function appendEntries(sessionKey, entries) {
-            const msgEntries = entries.filter(e => e.type === "message");
-            if (msgEntries.length === 0) return;
-
-            if (!sessionLogs.has(sessionKey)) {
-                sessionLogs.set(sessionKey, []);
-            }
-            sessionLogs.get(sessionKey).push(...msgEntries);
-
-            // 如果该 session 日志面板是展开的，实时更新
-            if (expandedSessions.has(sessionKey)) {
-                renderSessionLog(sessionKey);
-            }
-        }
-
-        // ---- 初始化 ----
-
-        fetch("/api/agents")
-            .then(r => r.json())
-            .then(renderAgents)
-            .catch(() => { agentsEl.textContent = "Failed to load agents"; });
-
-        // ---- WebSocket ----
-
-        function connect() {
-            const ws = new WebSocket(`ws://${location.host}/ws`);
-
-            ws.onopen = () => {
-                statusEl.textContent = "Connected";
-                console.log("[WS] Connected");
-            };
-
-            ws.onmessage = (event) => {
-                const data = JSON.parse(event.data);
-                const key = data.sessionKey || `agent:${data.agentName}:${data.sessionName}`;
-
-                updateState(data);
-                appendEntries(key, data.entries || []);
-
-                console.log(`[${data.agentName}/${data.sessionName}] session=${data.sessionState} agent=${data.agentState} +${(data.entries || []).length} entries`);
-            };
-
-            ws.onclose = () => {
-                statusEl.textContent = "Disconnected, reconnecting...";
-                setTimeout(connect, 2000);
-            };
-
-            ws.onerror = () => ws.close();
-        }
-
-        connect();
+        createWs({
+            onMessage: (data) => store.handleWsMessage(data),
+            onOpen: () => {
+                statusEl.innerHTML = '<span class="dot"></span> connected';
+                statusEl.classList.add("connected");
+            },
+            onClose: () => {
+                statusEl.innerHTML = '<span class="dot"></span> disconnected';
+                statusEl.classList.remove("connected");
+            },
+        });
     </script>
 </body>
 </html>
