@@ -103,16 +103,24 @@
         .think-entry .think-idx { font-size: 9px; opacity: 0.3; }
         .think-entry .think-text { white-space: pre-wrap; word-break: break-word; color: #b0a080; font-size: 12.5px; line-height: 1.7; }
 
-        /* ---- Tool entries ---- */
-        .tool-entry { margin: 6px 0; border-radius: 8px; overflow: hidden; border: 1px solid #2a2a4a; }
+        /* ---- Tool entries (merged call + result) ---- */
+        .tool-entry { margin: 8px 0; border-radius: 8px; overflow: hidden; border: 1px solid #2a2a4a; }
+
+        /* Call section */
+        .tool-call-section + .tool-call-section { border-top: 1px dashed #2a2a4a; }
         .tool-entry .tool-header { display: flex; align-items: center; gap: 6px; padding: 6px 10px; background: #1e1e3a; }
         .tool-entry .tool-icon { font-size: 11px; opacity: 0.5; }
         .tool-entry .tool-name { font-family: "SF Mono", Monaco, Consolas, monospace; font-size: 12px; font-weight: 600; color: #ce93d8; }
-        .tool-entry .tool-idx { font-size: 9px; opacity: 0.3; }
         .tool-entry .tool-label { font-size: 9px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; color: #556; padding: 4px 10px 2px; }
         .tool-entry .tool-code { font-family: "SF Mono", Monaco, Consolas, monospace; font-size: 11px; line-height: 1.55; white-space: pre-wrap; word-break: break-word; padding: 4px 10px 8px; max-height: 350px; overflow-y: auto; }
         .tool-entry .tool-args { color: #8888aa; background: #161630; }
-        .tool-entry .tool-result { color: #80b080; background: #141428; border-top: 1px solid #2a2a4a; }
+
+        /* Result section (visually attached below its call) */
+        .tool-result-section { border-top: 1px solid #252545; background: #131326; }
+        .tool-result-header { display: flex; align-items: center; gap: 6px; padding: 4px 10px; }
+        .tool-result-label { font-family: "SF Mono", Monaco, Consolas, monospace; font-size: 11px; font-weight: 600; color: #66bb6a; }
+        .tool-result-section .tool-icon { font-size: 11px; opacity: 0.5; color: #66bb6a; }
+        .tool-entry .tool-result { color: #80b080; }
         .tool-entry .tool-result .tool-code { color: #80aa80; }
 
         /* Text block inside messages */

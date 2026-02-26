@@ -8,6 +8,7 @@ export class LogStore {
   messages = [];
   thinking = [];
   toolUse = [];
+  _seq = 0;
 
   /** @type {(() => void) | null} 数据变更回调 */
   onChange = null;
@@ -26,14 +27,19 @@ export class LogStore {
   /** 按 role 和 content block 类型分发到对应列表 */
   _dispatch(entry) {
     const { role, content } = entry.message;
+    // _groupId: 同一条 assistant 消息拆分到多列后共享同一个 groupId
+    // toolResult 通过 parentId 关联到触发它的 assistant toolCall 消息
+    const groupId = entry.id || `g${this._seq++}`;
 
     if (role === "user") {
-      this.messages.push(entry);
+      this.messages.push({ ...entry, _groupId: groupId });
       return;
     }
 
     if (role === "toolResult") {
-      this.toolUse.push(entry);
+      // 用 parentId 作为 groupId，这样它会跟触发它的 assistant toolCall 归为同组
+      const linkedGroup = entry.parentId || groupId;
+      this.toolUse.push({ ...entry, _groupId: linkedGroup });
       return;
     }
 
@@ -47,18 +53,21 @@ export class LogStore {
       if (textBlocks.length) {
         this.messages.push({
           ...entry,
+          _groupId: groupId,
           message: { ...entry.message, content: textBlocks },
         });
       }
       if (thinkBlocks.length) {
         this.thinking.push({
           ...entry,
+          _groupId: groupId,
           message: { ...entry.message, content: thinkBlocks },
         });
       }
       if (toolBlocks.length) {
         this.toolUse.push({
           ...entry,
+          _groupId: groupId,
           message: { ...entry.message, content: toolBlocks },
         });
       }

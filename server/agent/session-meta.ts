@@ -1,42 +1,5 @@
 import fs from "fs";
-
-// ===================== 类型 =====================
-
-export interface SessionOrigin {
-  label: string;
-  provider: string;
-  surface: string;
-  chatType: string;
-  from: string;
-  to: string;
-  accountId: string;
-}
-
-export interface SessionMeta {
-  /** session key，格式 agent:[agent-name]:[session-name] */
-  key: string;
-  agentName: string;
-  sessionName: string;
-  sessionId: string;
-  /** 对应的 jsonl 会话日志文件路径 */
-  sessionFile: string;
-  updatedAt: number;
-  origin: SessionOrigin;
-  skills: { name: string; description?: string }[];
-  tools: { name: string }[];
-  model: string;
-  modelProvider: string;
-  /** 输入 token 数 */
-  inputTokens: number;
-  /** 输出 token 数 */
-  outputTokens: number;
-  /** 总 token 数 */
-  totalTokens: number;
-  /** 上下文窗口大小 */
-  contextTokens: number;
-}
-
-// ===================== 方法 =====================
+import type { SessionOrigin, SessionMeta } from "./types";
 
 const EMPTY_ORIGIN: SessionOrigin = {
   label: "", provider: "", surface: "", chatType: "", from: "", to: "", accountId: "",

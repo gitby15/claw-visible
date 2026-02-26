@@ -1,16 +1,6 @@
 import fs from "fs";
 import path from "path";
-
-// ===================== 类型 =====================
-
-export interface Agent {
-  /** agent 名称（目录名） */
-  name: string;
-  /** agent 目录绝对路径 */
-  path: string;
-}
-
-// ===================== 方法 =====================
+import type { Agent } from "./types";
 
 const AGENTS_DIR = path.join(
   process.env.HOME || process.env.USERPROFILE || "",

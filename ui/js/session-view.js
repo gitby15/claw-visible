@@ -90,51 +90,116 @@ function renderThinkingEntry(entry, index) {
   </div>`;
 }
 
-/** 渲染 Tool Use 列的一个条目 */
-function renderToolEntry(entry, index) {
-  const { role, content } = entry.message;
+// ---- Tool Use: 按 _groupId 将 toolCall + toolResult 合并渲染 ----
 
-  const ts = getEntryTimestamp(entry);
-  const time = ts ? timeAgo(ts) : "";
+/**
+ * 将 toolUse 列表按 _groupId 聚合。
+ * 同一个 assistant 消息可能包含多个 toolCall block，
+ * 而对应的 toolResult（通过 parentId）会归到同一个 group。
+ * @returns {Array<{ gid: string, calls: Array<{block, entry}>, results: Array<{text, entry}>, ts: number }>}
+ */
+function groupToolEntries(entries) {
+  const map = new Map();
+  for (const entry of entries) {
+    const gid = entry._groupId || "";
+    if (!map.has(gid)) map.set(gid, { gid, calls: [], results: [], ts: 0 });
+    const group = map.get(gid);
+    const ts = getEntryTimestamp(entry);
+    if (ts > group.ts) group.ts = ts;
 
-  // toolResult: 整条就是结果
-  if (role === "toolResult") {
-    const resultText = (content || [])
-      .map((b) => {
-        if (b.type === "text") return b.text;
-        return "";
-      })
-      .join("");
-    return `<div class="tool-entry">
+    if (entry.message.role === "toolResult") {
+      const text = (entry.message.content || [])
+        .map((b) => (b.type === "text" ? b.text : ""))
+        .join("");
+      group.results.push({ text, entry });
+    } else {
+      // assistant toolCall blocks
+      for (const block of (entry.message.content || []).filter((b) => b.type === "toolCall")) {
+        group.calls.push({ block, entry });
+      }
+    }
+  }
+  return [...map.values()];
+}
+
+/** 渲染单个 call + result 对 */
+function renderCallPair(call, result, ts) {
+  let html = "";
+
+  if (call) {
+    const callTs = getEntryTimestamp(call.entry);
+    const callTime = callTs ? timeAgo(callTs) : "";
+    html += `<div class="tool-call-section">
       <div class="tool-header">
-        <span class="tool-icon">&#9664;</span>
-        <span class="tool-name">result</span>
-        <span class="entry-time" data-ts="${ts}">${time}</span>
-        <span class="tool-idx">#${index + 1}</span>
+        <span class="tool-icon">&#9654;</span>
+        <span class="tool-name">${escapeHtml(call.block.name)}</span>
+        <span class="entry-time" data-ts="${callTs}">${callTime}</span>
       </div>
-      <div class="tool-result">
-        <div class="tool-code">${escapeHtml(resultText || "(empty)")}</div>
+      <div class="tool-args">
+        <div class="tool-label">arguments</div>
+        <div class="tool-code">${escapeHtml(JSON.stringify(call.block.arguments, null, 2))}</div>
       </div>
     </div>`;
   }
 
-  // assistant toolCall blocks
-  const blocks = (content || []).filter((b) => b.type === "toolCall");
-  return blocks
-    .map(
-      (block) => `<div class="tool-entry">
-      <div class="tool-header">
-        <span class="tool-icon">&#9654;</span>
-        <span class="tool-name">${escapeHtml(block.name)}</span>
-        <span class="entry-time" data-ts="${ts}">${time}</span>
-        <span class="tool-idx">#${index + 1}</span>
+  if (result) {
+    const resTs = getEntryTimestamp(result.entry);
+    const resTime = resTs ? timeAgo(resTs) : "";
+    html += `<div class="tool-result-section">
+      <div class="tool-result-header">
+        <span class="tool-icon">&#9664;</span>
+        <span class="tool-result-label">result</span>
+        <span class="entry-time" data-ts="${resTs}">${resTime}</span>
       </div>
-      <div class="tool-args">
-        <div class="tool-label">arguments</div>
-        <div class="tool-code">${escapeHtml(JSON.stringify(block.arguments, null, 2))}</div>
+      <div class="tool-result">
+        <div class="tool-code">${escapeHtml(result.text || "(empty)")}</div>
       </div>
-    </div>`,
-    )
+    </div>`;
+  }
+
+  return html;
+}
+
+/** 渲染一个 tool 组（可能包含多个 call+result 对） */
+function renderToolGroup(group) {
+  const { gid, calls, results } = group;
+
+  const pairs = [];
+  const unmatchedResults = [...results];
+
+  for (const call of calls) {
+    const result = unmatchedResults.length > 0 ? unmatchedResults.shift() : null;
+    pairs.push({ call, result });
+  }
+  // 剩余的没有匹配 call 的 result
+  for (const result of unmatchedResults) {
+    pairs.push({ call: null, result });
+  }
+
+  const pairsHtml = pairs.map((p) => renderCallPair(p.call, p.result, group.ts)).join("");
+
+  return `<div class="tool-entry tool-group">
+    ${pairsHtml}
+  </div>`;
+}
+
+/** 专门渲染 Tool Use 列：先分组再渲染 */
+function renderToolColumn(el, entries, headerEl) {
+  if (!el) return;
+  const groups = groupToolEntries(entries);
+  if (headerEl) {
+    const countEl = headerEl.querySelector(".col-count");
+    if (countEl)
+      countEl.textContent = groups.length ? `(${groups.length})` : "";
+  }
+  if (groups.length === 0) {
+    el.innerHTML = '<div class="log-empty">No entries yet</div>';
+    return;
+  }
+  // 新的在上面
+  el.innerHTML = groups
+    .map((g) => renderToolGroup(g))
+    .reverse()
     .join("");
 }
 
@@ -175,7 +240,7 @@ export function renderAllLogs(els, logs) {
     els.hdrThinking,
     renderThinkingEntry,
   );
-  renderColumn(els.colTooluse, logs.toolUse, els.hdrTooluse, renderToolEntry);
+  renderToolColumn(els.colTooluse, logs.toolUse, els.hdrTooluse);
 }
 
 // ---- Meta bar 渲染 ----

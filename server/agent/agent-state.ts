@@ -1,18 +1,9 @@
-import type { SessionLogEntry } from "./session-log";
-
-// ===================== 类型 =====================
-
-/** Session 维度的状态 */
-export type SessionState =
-  | "idle"
-  | "finished"
-  | "thinking"
-  | "toolCalling"
-  | "waitingToolResult"
-  | "error";
-
-/** Agent 整体状态 */
-export type AgentOverallState = "waiting" | "busy";
+import type {
+  SessionLogEntry,
+  SessionState,
+  AgentOverallState,
+  TimerTransitionHandler,
+} from "./types";
 
 /** finished -> idle 定时器延迟（毫秒） */
 const FINISHED_TIMEOUT_MS = 5_000;
@@ -50,14 +41,6 @@ export function deriveOverallState(sessionStates: SessionState[]): AgentOverallS
 }
 
 // ===================== Tracker =====================
-
-/** 当 finished -> idle 定时器触发时的回调 */
-export type TimerTransitionHandler = (
-  sessionKey: string,
-  sessionState: SessionState,
-  agentName: string,
-  agentState: AgentOverallState,
-) => void;
 
 export class AgentStateTracker {
   private sessionStates = new Map<string, SessionState>();
@@ -103,7 +86,6 @@ export class AgentStateTracker {
    * 返回最终 session 状态；如果没变返回 null。
    */
   process(sessionKey: string, entries: SessionLogEntry[]): SessionState | null {
-    // 取消该 session 上挂起的 finished -> idle 定时器
     this.cancelTimer(sessionKey);
 
     const before = this.getSessionState(sessionKey);
@@ -115,7 +97,6 @@ export class AgentStateTracker {
 
     this.sessionStates.set(sessionKey, state);
 
-    // 如果进入 finished，启动 5 秒定时器
     if (state === "finished") {
       this.scheduleIdleTransition(sessionKey);
     }
@@ -145,7 +126,6 @@ export class AgentStateTracker {
     const timer = setTimeout(() => {
       this.finishedTimers.delete(sessionKey);
 
-      // 防御性检查：只有仍处于 finished 才转 idle
       if (this.getSessionState(sessionKey) !== "finished") return;
 
       this.sessionStates.set(sessionKey, "idle");
